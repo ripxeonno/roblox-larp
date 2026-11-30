@@ -16,6 +16,9 @@ enum ModelFiles {
             guard let url = URL(string: link) else { throw BloxError.said("The avatar service sent a model the app can't read.") }
             try await Roblox.fetch(url).write(to: fresh.appendingPathComponent(url.lastPathComponent))
         }
+        if let link = look.motion, let url = URL(string: link), let data = try? await Roblox.fetch(url), data.count > 40 {
+            try? data.write(to: fresh.appendingPathComponent("motion.json"))
+        }
         guard let model = await AvatarScene.read(fresh) else { throw BloxError.said("The avatar service sent a model the app can't read.") }
         let old = Store.dir.appendingPathComponent("model.old", isDirectory: true)
         try? files.removeItem(at: old)
@@ -43,7 +46,7 @@ struct AvatarModel: @unchecked Sendable {
 @MainActor
 enum AvatarScene {
     private static var shared: (root: SCNNode, min: [Float], max: [Float])?
-    private static var sharedR6 = true
+    private static var motion: RobloxMotion?
 
     nonisolated static func read(_ folder: URL) async -> AvatarModel? {
         await Task.detached(priority: .userInitiated) { () -> AvatarModel? in
@@ -65,16 +68,15 @@ enum AvatarScene {
         return true
     }
 
-    static func forget() { shared = nil }
+    static func forget() { shared = nil; motion = nil }
 
     static func use(_ model: AvatarModel, definition: String?) {
-        let r6 = Build.isR6(in: definition)
-        let built = AvatarRig.build(model: model, r6: r6)
-        sharedR6 = r6
-        shared = built
+        _ = definition
+        motion = RobloxMotion.load(ModelFiles.dir)
+        shared = AvatarRig.build(model: model, motion: motion)
     }
 
-    static func make(animate: Bool = true, emote: Bool = false) -> (scene: SCNScene, turntable: SCNNode, eye: SCNNode)? {
+    static func make(animate: Bool = true) -> (scene: SCNScene, turntable: SCNNode, eye: SCNNode)? {
         guard let built = shared else { return nil }
         let model = built.root.clone(), lo = built.min, hi = built.max
         guard hi[1] > lo[1] else { return nil }
@@ -107,8 +109,8 @@ enum AvatarScene {
         key.light?.intensity = 350
         key.eulerAngles = SCNVector3(-0.5, Float.pi + 0.5, 0)
         scene.rootNode.addChildNode(key)
-        if animate {
-            if emote { AvatarRig.emoteWave(on: model, r6: sharedR6) } else { AvatarRig.idle(on: model, r6: sharedR6) }
+        if animate, let motion {
+            AvatarRig.play(motion, on: model)
         }
         return (scene, turntable, eye)
     }
@@ -124,7 +126,6 @@ enum AvatarScene {
 
 struct Avatar3DView: UIViewRepresentable {
     let version: Int
-    var emote: Bool
 
     func makeCoordinator() -> Turner { Turner() }
 
@@ -145,7 +146,7 @@ struct Avatar3DView: UIViewRepresentable {
         guard context.coordinator.version != version else { return }
         context.coordinator.version = version
         view.isPlaying = true
-        let made = AvatarScene.make(emote: false)
+        let made = AvatarScene.make()
         view.scene = made?.scene
         view.pointOfView = made?.eye
         context.coordinator.turntable = made?.turntable
@@ -186,7 +187,7 @@ struct AvatarStage: View {
     var body: some View {
         ZStack {
             if store.modelVersion > 0, !flat {
-                Avatar3DView(version: store.modelVersion, emote: false)
+                Avatar3DView(version: store.modelVersion)
             } else {
                 AvatarPicture(image: store.avatar)
             }

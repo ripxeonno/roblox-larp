@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import base64, collections, gzip, hashlib, http.server, json, os, re, shutil, struct, sys, threading, time
+import base64, collections, gzip, hashlib, http.server, json, math, os, re, shutil, struct, sys, threading, time
 import urllib.error, urllib.parse, urllib.request
 import numpy as np
 
@@ -261,6 +261,118 @@ def look_of_user(username):
 
 def look_key(d):
     return hashlib.sha1(json.dumps([sorted(a["id"] for a in d["assets"]), d["bodyColors"], d["scales"], d["playerAvatarType"]], sort_keys=True).encode()).hexdigest()
+
+# Rthro Idle — classic idle ids have no animated thumbnail. Emotes override this when worn.
+DEFAULT_IDLE = 2510235063
+R15_PARENTS = {
+    "UpperTorso": "LowerTorso",
+    "Head": "UpperTorso",
+    "LeftUpperArm": "UpperTorso", "LeftLowerArm": "LeftUpperArm", "LeftHand": "LeftLowerArm",
+    "RightUpperArm": "UpperTorso", "RightLowerArm": "RightUpperArm", "RightHand": "RightLowerArm",
+    "LeftUpperLeg": "LowerTorso", "LeftLowerLeg": "LeftUpperLeg", "LeftFoot": "LeftLowerLeg",
+    "RightUpperLeg": "LowerTorso", "RightLowerLeg": "RightUpperLeg", "RightFoot": "RightLowerLeg",
+}
+
+def _qmul(a, b):
+    ax, ay, az, aw = a
+    bx, by, bz, bw = b
+    return (
+        aw * bx + ax * bw + ay * bz - az * by,
+        aw * by - ax * bz + ay * bw + az * bx,
+        aw * bz + ax * by - ay * bx + az * bw,
+        aw * bw - ax * bx - ay * by - az * bz,
+    )
+
+def _qinv(q):
+    return (-q[0], -q[1], -q[2], q[3])
+
+def _qnorm(q):
+    n = math.sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]) or 1.0
+    return (q[0] / n, q[1] / n, q[2] / n, q[3] / n)
+
+def _qdot(a, b):
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]
+
+def pack_motion(frames):
+    """World-space Roblox bone quaternions -> local deltas on the thumbnail pose (frame 0 = identity)."""
+    bones = [b for b in frames[0] if isinstance(frames[0][b], dict) and "Rotation" in frames[0][b]]
+    parents = {b: R15_PARENTS[b] for b in bones if R15_PARENTS.get(b) in bones}
+    step = 2 if len(frames) > 280 else 1
+    idxs = list(range(0, len(frames), step))
+    if idxs[-1] != len(frames) - 1:
+        idxs.append(len(frames) - 1)
+    bind = {}
+    for b in bones:
+        r = frames[0][b]["Rotation"]
+        bind[b] = _qnorm((float(r["x"]), float(r["y"]), float(r["z"]), float(r["w"])))
+    prev = {b: (0.0, 0.0, 0.0, 1.0) for b in bones}
+    packed = []
+    for i in idxs:
+        fr = frames[i]
+        world = {}
+        for b in bones:
+            r = fr[b]["Rotation"]
+            cur = _qnorm((float(r["x"]), float(r["y"]), float(r["z"]), float(r["w"])))
+            world[b] = _qnorm(_qmul(cur, _qinv(bind[b])))
+        local = {}
+        for b in bones:
+            parent = parents.get(b)
+            q = _qnorm(_qmul(_qinv(world[parent]), world[b])) if parent else world[b]
+            if _qdot(q, prev[b]) < 0:
+                q = (-q[0], -q[1], -q[2], -q[3])
+            prev[b] = q
+            local[b] = [round(q[0], 5), round(q[1], 5), round(q[2], 5), round(q[3], 5)]
+        packed.append(local)
+    return {"fps": 30 / step, "parents": parents, "frames": packed}
+
+def motion_asset(definition):
+    ids = []
+    for a in (definition or {}).get("assets") or []:
+        if isinstance(a, dict) and a.get("id"):
+            ids.append(int(a["id"]))
+    learn_types(ids)
+    emotes = [i for i in ids if type_of(i) == 61]
+    if emotes:
+        return emotes[-1]
+    idles = [i for i in ids if type_of(i) == 51]
+    return idles[-1] if idles else DEFAULT_IDLE
+
+def store_motion(asset_id, fallback=True):
+    asset_id = int(asset_id)
+    key = hashlib.sha1(f"rbxmotion1|{asset_id}".encode()).hexdigest()[:20]
+    folder = os.path.join(CACHE, key)
+    dest = os.path.join(folder, "motion.json")
+    if os.path.isfile(dest) and os.path.getsize(dest) > 80:
+        return f"{PUBLIC}/file/{key}/motion.json"
+    meta = rbx(f"https://thumbnails.roblox.com/v1/asset-thumbnail-animated?assetId={asset_id}", login=False)
+    if meta.get("state") != "Completed" or not meta.get("imageUrl"):
+        if fallback and asset_id != DEFAULT_IDLE:
+            return store_motion(DEFAULT_IDLE, fallback=False)
+        return None
+    raw = json.loads(download(meta["imageUrl"]))
+    frames = raw.get("frames") or []
+    if len(frames) < 2:
+        if fallback and asset_id != DEFAULT_IDLE:
+            return store_motion(DEFAULT_IDLE, fallback=False)
+        return None
+    os.makedirs(folder, exist_ok=True)
+    tmp = dest + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(pack_motion(frames), f, separators=(",", ":"))
+    os.replace(tmp, dest)
+    return f"{PUBLIC}/file/{key}/motion.json"
+
+def with_motion(out):
+    try:
+        url = store_motion(motion_asset(out.get("definition")))
+    except Exception as e:
+        sys.stderr.write(f"motion skipped: {e!r}\n")
+        return out
+    if not url:
+        return out
+    out = dict(out)
+    out["motion"] = url
+    return out
 
 def asset_ids(wear):
     ids = []
@@ -538,7 +650,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self.reply(200, {"badges": badges_of(int(b.group(1)))})
             except Refused as e:
                 return self.reply(422, {"error": str(e)})
-        m = re.fullmatch(r"/file/([0-9a-f]{20})/(a\.obj|a\.mtl|pic\.png|tex\d{1,2}\.png)", self.path)
+        m = re.fullmatch(r"/file/([0-9a-f]{20})/(a\.obj|a\.mtl|pic\.png|motion\.json|tex\d{1,2}\.png)", self.path)
         path = m and os.path.join(CACHE, m.group(1), m.group(2))
         if not path or not os.path.isfile(path):
             return self.reply(404, {"error": "not found"})
@@ -568,6 +680,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 if not isinstance(wear, list) or len(wear) > 60:
                     raise Refused("Too many items.")
                 out = look_of_outfit(q.get("base"), wear)
+            out = with_motion(out)
             self.reply(200, {**out, "budget": budget_told()})
         except Refused as e:
             what = q.get("user") if isinstance(q, dict) and q.get("user") else [w.get("id") for w in (q.get("wear") or [])] if isinstance(q, dict) else "?"

@@ -6,6 +6,7 @@ public struct Look: Equatable, Sendable {
     public var obj: String
     public var mtl: String
     public var textures: [String]
+    public var motion: String?
     public var drawingsLeft: Int?
     public var resetIn: Int
 }
@@ -20,7 +21,7 @@ extension Parse {
               let textures = model["textures"] as? [String] else { return nil }
         let budget = d["budget"] as? [String: Any]
         return Look(definition: String(decoding: definition, as: UTF8.self), image: d["image"] as? String,
-                    obj: obj, mtl: mtl, textures: textures,
+                    obj: obj, mtl: mtl, textures: textures, motion: d["motion"] as? String,
                     drawingsLeft: (budget?["left"] as? Int).map { $0 / 2 }, resetIn: budget?["resetIn"] as? Int ?? 0)
     }
 
