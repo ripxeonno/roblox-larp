@@ -154,7 +154,7 @@ enum AvatarRig {
                 joint[name] = boneCenter[name] ?? (box.0 + box.1) * 0.5
             }
         }
-        var missing = bones.filter { joint[$0] == nil }
+        var missing = Array(bones.filter { joint[$0] == nil })
         var spins = 0
         while !missing.isEmpty && spins < 24 {
             spins += 1
