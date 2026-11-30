@@ -44,12 +44,6 @@ final class Store: ObservableObject {
         }
     }
 
-    var emotePlaying: Bool {
-        profile.wearing.contains { item in
-            guard let k = item.kind else { return false }
-            return (48...56).contains(k) || k == 61
-        }
-    }
 
     static func wipe() {
         try? FileManager.default.removeItem(at: profileFile)

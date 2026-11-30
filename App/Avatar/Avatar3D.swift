@@ -142,11 +142,10 @@ struct Avatar3DView: UIViewRepresentable {
     }
 
     func updateUIView(_ view: SCNView, context: Context) {
-        let stamp = version * 2 + (emote ? 1 : 0)
-        guard context.coordinator.version != stamp else { return }
-        context.coordinator.version = stamp
+        guard context.coordinator.version != version else { return }
+        context.coordinator.version = version
         view.isPlaying = true
-        let made = AvatarScene.make(emote: emote)
+        let made = AvatarScene.make(emote: false)
         view.scene = made?.scene
         view.pointOfView = made?.eye
         context.coordinator.turntable = made?.turntable
@@ -187,7 +186,7 @@ struct AvatarStage: View {
     var body: some View {
         ZStack {
             if store.modelVersion > 0, !flat {
-                Avatar3DView(version: store.modelVersion, emote: store.emotePlaying)
+                Avatar3DView(version: store.modelVersion, emote: false)
             } else {
                 AvatarPicture(image: store.avatar)
             }
