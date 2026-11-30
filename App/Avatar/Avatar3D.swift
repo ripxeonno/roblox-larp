@@ -203,10 +203,15 @@ struct AvatarStage: View {
     @EnvironmentObject var store: Store
     var flat = false
     var body: some View {
-        if store.modelVersion > 0, !flat {
-            Avatar3DView(version: store.modelVersion)
-        } else {
-            AvatarPicture(image: store.avatar)
+        ZStack {
+            if store.modelVersion > 0, !flat {
+                Avatar3DView(version: store.modelVersion)
+            } else {
+                AvatarPicture(image: store.avatar)
+            }
+            if store.drawing && store.avatar == nil {
+                ProgressView().tint(.white).scaleEffect(1.2)
+            }
         }
     }
 }

@@ -50,7 +50,10 @@ struct RootView: View {
                     .navigationDestination(for: Item.self) { ItemPage(item: $0, close: { item = nil }, isRoot: false, open: openAfterItem) }
             }
         }
-        .task { await store.refreshSaved() }
+        .task {
+            await store.refreshSaved()
+            store.kickAvatarIfNeeded()
+        }
     }
 
     @ViewBuilder

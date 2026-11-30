@@ -53,7 +53,7 @@ enum Roblox {
 
     static func look(_ body: Data) async throws -> Look {
         guard let url = URL(string: service + "/look") else { throw BloxError.said("The avatar service isn't set up in this build.") }
-        var r = URLRequest(url: url, timeoutInterval: 90)
+        var r = URLRequest(url: url, timeoutInterval: 150)
         r.httpMethod = "POST"
         r.httpBody = body
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")

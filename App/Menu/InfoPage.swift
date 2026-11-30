@@ -45,6 +45,14 @@ struct InfoPage: View {
         case .learn: "Guides for building on Roblox live on the Creator Hub."
         case .create: "Experiences are made in Roblox Studio on a computer."
         case .accounts: "This phone is signed in to one account."
+        case .about:
+            """
+            SalBlox LARP is an unofficial fan shell for screens and roleplay. It is not Roblox, does not sign you into a real account, and does not spend real Robux.
+
+            Numbers, trades, chats and DMs you edit are stored only on this device. Catalog and games use public Roblox data; your avatar picture may use your own server if you set one up.
+
+            Not affiliated with Roblox Corporation.
+            """
         }
     }
 }

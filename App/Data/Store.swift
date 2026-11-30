@@ -149,7 +149,7 @@ final class Store: ObservableObject {
         autoDraw?.cancel()
         autoDraw = Task { [weak self] in
             try? await Task.sleep(for: .seconds(seconds))
-            guard let self, !Task.isCancelled, self.shown.needsRedraw, self.modelVersion > 0 else { return }
+            guard let self, !Task.isCancelled, self.shown.needsRedraw else { return }
             if self.drawing {
                 self.autoDraw = nil
                 return self.drawSoon(after: 2, tries: tries)
@@ -178,9 +178,15 @@ final class Store: ObservableObject {
 
     // back from another app: a drawing that was cut off starts again at once instead of waiting out its timer
     func resumeDrawing() {
-        guard shown.needsRedraw, !drawing, modelVersion > 0 else { return }
+        guard shown.needsRedraw, !drawing else { return }
         drawNote = ""
         drawSoon(after: 0.4)
+    }
+
+    /// First launch or fresh profile: queue an avatar draw without waiting for 3D cache.
+    func kickAvatarIfNeeded() {
+        guard shown.needsRedraw, !drawing else { return }
+        drawSoon(after: 0.35)
     }
 
     func saveOutfit(named name: String) {
@@ -255,6 +261,7 @@ final class Store: ObservableObject {
         try await install(look)
         profile.definition = look.definition
         profile.adopt(copiedItems: items)
+        profile.crop = Crop(scale: 1.85, x: 0, y: 0.38)
         profile.drawn = drawSignature(profile.items, profile.definition)
         undone = []
         redone = []

@@ -9,7 +9,7 @@ enum Page: Hashable, Identifiable {
 }
 
 enum Info: String, Hashable {
-    case communities, messages, plus, help, learn, create, accounts
+    case communities, messages, plus, help, learn, create, accounts, about
 
     var title: String {
         switch self {
@@ -20,6 +20,7 @@ enum Info: String, Hashable {
         case .learn: "Learn"
         case .create: "Create"
         case .accounts: "Switch Accounts"
+        case .about: "About this app"
         }
     }
 
@@ -32,6 +33,7 @@ enum Info: String, Hashable {
         case .learn: "person-graduate"
         case .create: "studio"
         case .accounts: "two-people"
+        case .about: "circle-i"
         }
     }
 }

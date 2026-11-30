@@ -1,0 +1,37 @@
+# Build IPA on your fork (no salw2e server). Run manually, download artifact, sideload.
+name: build-fork
+on:
+  workflow_dispatch:
+    inputs:
+      blox_api:
+        description: "Full BloxAPI URL (https://YOUR-TUNNEL/blox-api/YOUR-KEY)"
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  ipa:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: kit tests
+        run: cd Packages/SalBloxKit && swift test
+      - name: inject BloxAPI
+        run: |
+          API="${{ inputs.blox_api }}"
+          if [[ ! "$API" =~ ^https:// ]]; then echo "blox_api must start with https://"; exit 1; fi
+          sed -i '' "s#BloxAPI:.*#BloxAPI: $API#" project.yml
+          grep BloxAPI project.yml
+      - name: xcodegen
+        run: brew install xcodegen && xcodegen generate
+      - name: archive
+        run: |
+          set -o pipefail
+          xcodebuild -project SalBlox.xcodeproj -scheme SalBlox -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath build/SalBlox.xcarchive \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" archive
+          mkdir -p build/Payload && cp -R build/SalBlox.xcarchive/Products/Applications/SalBlox.app build/Payload/
+          cd build && zip -qry SalBlox.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with: { name: ipa, path: build/SalBlox.ipa, retention-days: 30 }

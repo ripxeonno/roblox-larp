@@ -30,6 +30,7 @@ struct MenuView: View {
                     row("envelope", "Messages", count: store.profile.messages, page: .info(.messages))
                     row("roblox-plus", "Roblox Plus", page: .info(.plus))
                     row("gear", "Settings", page: .settings)
+                    row("circle-i", "About this app", page: .info(.about))
                     row("shield-lock", "Help & Safety", page: .info(.help))
                     Divider().overlay(Color(white: 0.25)).padding(.vertical, 8)
                     row("moments", "Moments", page: .momentsTab)
@@ -43,7 +44,12 @@ struct MenuView: View {
                 }
                 .buttonStyle(PressStyle())
                 .accessibilityIdentifier("menu-Switch Accounts")
-                .padding(.top, 14).padding(.bottom, 20)
+                .padding(.top, 14)
+                Text("Fan / LARP — not the official Roblox app.")
+                    .font(.builder(11))
+                    .foregroundStyle(Color(white: 0.45))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.bottom, 20)
             }
             .padding(.horizontal, 18)
         }
