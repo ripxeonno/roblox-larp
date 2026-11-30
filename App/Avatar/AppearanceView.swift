@@ -717,6 +717,20 @@ struct AppearanceView: View {
 
     private var buildPanel: some View {
         VStack(alignment: .leading, spacing: 18) {
+            HStack(spacing: 10) {
+                Text("Avatar").font(.builder(15, .semibold))
+                Spacer()
+                Picker("Body", selection: Binding(
+                    get: { Build.isR6(in: store.profile.definition) },
+                    set: { store.setBody(Build.settingBodyType(r6: $0, in: store.profile.definition)) }
+                )) {
+                    Text("R6").tag(true)
+                    Text("R15").tag(false)
+                }
+                .pickerStyle(.segmented)
+                .frame(maxWidth: 140)
+                .accessibilityIdentifier("build-avatarType")
+            }
             ForEach(Build.ranges, id: \.key) { r in
                 BuildSlider(name: r.name, range: r.min...r.max, value: Build.scale(r.key, in: store.profile.definition)) { v in
                     store.setBody(Build.setting(r.key, to: v, in: store.profile.definition))

@@ -8,7 +8,14 @@ public struct Mesh: Equatable, Sendable {
 
     public struct Part: Equatable, Sendable {
         public var material: String
+        public var group: String
         public var indices: [Int32]
+
+        public init(material: String, group: String = "", indices: [Int32] = []) {
+            self.material = material
+            self.group = group
+            self.indices = indices
+        }
     }
 
     public var corners: Int { positions.count / 3 }
@@ -35,6 +42,7 @@ public func parseObj(_ text: String) -> Mesh {
     var mesh = Mesh()
     var seen: [String: Int32] = [:]
     var part = -1
+    var currentGroup = ""
 
     func numbers(_ fields: ArraySlice<Substring>, _ count: Int) -> [Float]? {
         let n = fields.prefix(count).compactMap { Float($0) }
@@ -71,18 +79,20 @@ public func parseObj(_ text: String) -> Mesh {
         case "v": if let n = numbers(f.dropFirst(), 3) { v += n }
         case "vt": if let n = numbers(f.dropFirst(), 2) { vt += n }
         case "vn": if let n = numbers(f.dropFirst(), 3) { vn += n }
+        case "g":
+            currentGroup = f.dropFirst().joined(separator: " ")
         case "usemtl":
             let name = f.dropFirst().joined(separator: " ")
-            part = mesh.parts.firstIndex { $0.material == name } ?? {
-                mesh.parts.append(.init(material: name, indices: []))
+            part = mesh.parts.firstIndex { $0.material == name && $0.group == currentGroup } ?? {
+                mesh.parts.append(.init(material: name, group: currentGroup, indices: []))
                 return mesh.parts.count - 1
             }()
         case "f":
             let ids = f.dropFirst().map(corner)
             guard ids.count >= 3, !ids.contains(nil) else { continue }
             if part < 0 {
-                mesh.parts.append(.init(material: "", indices: []))
-                part = 0
+                mesh.parts.append(.init(material: "", group: currentGroup, indices: []))
+                part = mesh.parts.count - 1
             }
             for i in 1..<ids.count - 1 {
                 mesh.parts[part].indices += [ids[0]!, ids[i]!, ids[i + 1]!]

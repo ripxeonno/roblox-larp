@@ -28,7 +28,7 @@ enum ModelFiles {
             throw error
         }
         try? files.removeItem(at: old)
-        await AvatarScene.use(model)
+        await AvatarScene.use(model, definition: look.definition)
     }
 
     static func wipe() { try? FileManager.default.removeItem(at: dir) }
@@ -42,7 +42,8 @@ struct AvatarModel: @unchecked Sendable {
 
 @MainActor
 enum AvatarScene {
-    private static var shared: (geometry: SCNGeometry, min: [Float], max: [Float])?
+    private static var shared: (root: SCNNode, min: [Float], max: [Float])?
+    private static var sharedR6 = true
 
     nonisolated static func read(_ folder: URL) async -> AvatarModel? {
         await Task.detached(priority: .userInitiated) { () -> AvatarModel? in
@@ -58,50 +59,25 @@ enum AvatarScene {
         }.value
     }
 
-    static func prepare() async -> Bool {
+    static func prepare(definition: String?) async -> Bool {
         guard let model = await read(ModelFiles.dir) else { return false }
-        use(model)
+        use(model, definition: definition)
         return true
     }
 
     static func forget() { shared = nil }
 
-    static func use(_ model: AvatarModel) {
-        let mesh = model.mesh
-        func source(_ values: [Float], _ semantic: SCNGeometrySource.Semantic, _ width: Int) -> SCNGeometrySource {
-            let data = values.withUnsafeBufferPointer { Data(buffer: $0) }
-            return SCNGeometrySource(data: data, semantic: semantic, vectorCount: values.count / width, usesFloatComponents: true,
-                                     componentsPerVector: width, bytesPerComponent: MemoryLayout<Float>.size, dataOffset: 0,
-                                     dataStride: MemoryLayout<Float>.size * width)
-        }
-        let elements = mesh.parts.map { part in
-            SCNGeometryElement(data: part.indices.withUnsafeBufferPointer { Data(buffer: $0) }, primitiveType: .triangles,
-                               primitiveCount: part.indices.count / 3, bytesPerIndex: MemoryLayout<Int32>.size)
-        }
-        let geometry = SCNGeometry(sources: [source(mesh.positions, .vertex, 3), source(mesh.normals, .normal, 3),
-                                             source(mesh.uvs, .texcoord, 2)], elements: elements)
-        geometry.materials = mesh.parts.map { part in
-            let m = SCNMaterial()
-            m.lightingModel = .lambert
-            m.isDoubleSided = true
-            let info = model.materials[part.material]
-            if let file = info?.texture, let picture = model.pictures[file] {
-                m.diffuse.contents = picture
-                m.diffuse.mipFilter = .linear
-            } else if let c = info?.colour {
-                m.diffuse.contents = UIColor(red: CGFloat(c[0]), green: CGFloat(c[1]), blue: CGFloat(c[2]), alpha: 1)
-            }
-            return m
-        }
-        let b = mesh.bounds
-        shared = (geometry, b.min, b.max)
+    static func use(_ model: AvatarModel, definition: String?) {
+        let r6 = Build.isR6(in: definition)
+        let built = AvatarRig.build(model: model, r6: r6)
+        sharedR6 = r6
+        shared = built
     }
 
-    static func make() -> (scene: SCNScene, turntable: SCNNode, eye: SCNNode)? {
+    static func make(animate: Bool = true, emote: Bool = false) -> (scene: SCNScene, turntable: SCNNode, eye: SCNNode)? {
         guard let built = shared else { return nil }
-        let model = SCNNode(geometry: built.geometry), lo = built.min, hi = built.max
+        let model = built.root.clone(), lo = built.min, hi = built.max
         guard hi[1] > lo[1] else { return nil }
-        model.position = SCNVector3(-(lo[0] + hi[0]) / 2, -(lo[1] + hi[1]) / 2, -(lo[2] + hi[2]) / 2)
         let turntable = SCNNode()
         turntable.addChildNode(model)
 
@@ -131,11 +107,14 @@ enum AvatarScene {
         key.light?.intensity = 350
         key.eulerAngles = SCNVector3(-0.5, Float.pi + 0.5, 0)
         scene.rootNode.addChildNode(key)
+        if animate {
+            if emote { AvatarRig.emoteWave(on: model, r6: sharedR6) } else { AvatarRig.idle(on: model, r6: sharedR6) }
+        }
         return (scene, turntable, eye)
     }
 
     static func snapshot(side: CGFloat = 720) -> UIImage? {
-        guard let made = make(), let device = MTLCreateSystemDefaultDevice() else { return nil }
+        guard let made = make(animate: false), let device = MTLCreateSystemDefaultDevice() else { return nil }
         let renderer = SCNRenderer(device: device, options: nil)
         renderer.scene = made.scene
         renderer.pointOfView = made.eye
@@ -145,6 +124,7 @@ enum AvatarScene {
 
 struct Avatar3DView: UIViewRepresentable {
     let version: Int
+    var emote: Bool
 
     func makeCoordinator() -> Turner { Turner() }
 
@@ -162,9 +142,11 @@ struct Avatar3DView: UIViewRepresentable {
     }
 
     func updateUIView(_ view: SCNView, context: Context) {
-        guard context.coordinator.version != version else { return }
-        context.coordinator.version = version
-        let made = AvatarScene.make()
+        let stamp = version * 2 + (emote ? 1 : 0)
+        guard context.coordinator.version != stamp else { return }
+        context.coordinator.version = stamp
+        view.isPlaying = true
+        let made = AvatarScene.make(emote: emote)
         view.scene = made?.scene
         view.pointOfView = made?.eye
         context.coordinator.turntable = made?.turntable
@@ -205,7 +187,7 @@ struct AvatarStage: View {
     var body: some View {
         ZStack {
             if store.modelVersion > 0, !flat {
-                Avatar3DView(version: store.modelVersion)
+                Avatar3DView(version: store.modelVersion, emote: store.emotePlaying)
             } else {
                 AvatarPicture(image: store.avatar)
             }

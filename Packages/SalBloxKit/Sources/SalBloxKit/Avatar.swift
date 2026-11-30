@@ -78,11 +78,28 @@ public enum Build {
         return text(o)
     }
 
+    public static func isR6(in definition: String?) -> Bool {
+        let kind = (object(definition)["playerAvatarType"] as? [String: Any])?["playerAvatarType"] as? String
+        if kind == "R6" { return true }
+        if kind == "R15" { return false }
+        return scale("bodyType", in: definition) < 0.5
+    }
+
+    public static func settingBodyType(r6: Bool, in definition: String?) -> String {
+        var o = object(definition)
+        o["playerAvatarType"] = ["playerAvatarType": r6 ? "R6" : "R15"]
+        var scales = o["scales"] as? [String: Any] ?? [:]
+        scales["bodyType"] = r6 ? 0.0 : 1.0
+        o["scales"] = scales
+        return text(o)
+    }
+
     public static func key(_ definition: String?) -> String {
         let o = object(definition)
         let colors = (o["bodyColors"] as? [String: Any] ?? [:]).map { "\($0.key)=\(String(describing: $0.value).uppercased())" }
         let scales = (o["scales"] as? [String: Any] ?? [:]).map { "\($0.key)=\(((($0.value as? Double) ?? 0) * 100).rounded() / 100)" }
-        return (colors + scales).sorted().joined(separator: ";")
+        let kind = (o["playerAvatarType"] as? [String: Any])?["playerAvatarType"] as? String ?? "R15"
+        return (colors + scales + ["avatar=\(kind)"]).sorted().joined(separator: ";")
     }
 
     private static func text(_ o: [String: Any]) -> String {

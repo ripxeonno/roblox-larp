@@ -39,8 +39,15 @@ final class Store: ObservableObject {
         avatar = UIImage(contentsOfFile: Self.avatarFile.path)
         if ModelFiles.exists {
             Task {
-                if await AvatarScene.prepare() { modelVersion = 1 }
+                if await AvatarScene.prepare(definition: loaded.definition) { modelVersion = 1 }
             }
+        }
+    }
+
+    var emotePlaying: Bool {
+        profile.wearing.contains { item in
+            guard let k = item.kind else { return false }
+            return (48...56).contains(k) || k == 61
         }
     }
 
